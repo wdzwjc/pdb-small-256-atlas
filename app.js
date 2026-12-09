@@ -686,7 +686,7 @@
     }
   }
 
-  async function loadRcsb3D(idx) {
+  async function loadRcsb3D(idx, _tried = 0) {
     const it = state.activeItem;
     if (!it || !it.pdbs[idx]) return;
     const inst = it.pdbs[idx];
@@ -713,10 +713,15 @@
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`RCSB HTTP ${resp.status}`);
       const cifText = await resp.text();
-      if (!cifText || cifText.length < 40) throw new Error("Empty mmCIF response");
+      if (!cifText || !cifText.includes("_atom_site.")) throw new Error("Empty mmCIF response");
       state.lastCifData = { cifText, format: "cif", inst };
       render3DViewer(cifText, "cif", inst);
     } catch (err) {
+      // If a brand-new or unindexed PDB entry returns empty on ModelServer, auto-try the next crystal conformation
+      if (_tried < 3 && idx + 1 < it.pdbs.length) {
+        $("pdb-select").value = String(idx + 1);
+        return loadRcsb3D(idx + 1, _tried + 1);
+      }
       // Fallback to ideal CCD SDF from RCSB for single-CCD ligands
       if (it.ccd) {
         try {
