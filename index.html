@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PDB Small 256 Atlas — All PDB Molecules &le;256 Heavy Atoms</title>
+  <link rel="stylesheet" href="styles.css?v=20261209-1" />
+  <script src="vendor/3Dmol-min.js"></script>
+  <script src="vendor/RDKit_minimal.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32">
+            <polygon points="18,4 30,11 30,25 18,32 6,25 6,11" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+            <circle cx="18" cy="4" r="2.8" fill="#38bdf8"/>
+            <circle cx="30" cy="11" r="2.8" fill="#34d399"/>
+            <circle cx="30" cy="25" r="2.8" fill="#a78bfa"/>
+            <circle cx="18" cy="32" r="2.8" fill="#f472b6"/>
+            <circle cx="6" cy="25" r="2.8" fill="#fbbf24"/>
+            <circle cx="6" cy="11" r="2.8" fill="#fb923c"/>
+          </svg>
+        </div>
+        <div>
+          <h1>PDB Small 256 Atlas</h1>
+          <p class="subtitle">Comprehensive all-atom catalog of every discrete molecule in the PDB (&le; 256 heavy atoms, excluding water) — ligands, peptides, glycans, oligos &amp; ions with live RDKit 2D and RCSB 3D</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-mobile-filters" class="btn btn-outline mobile-only" type="button">&#9776; Filters</button>
+        <button id="btn-ha-le96" class="btn btn-ha96" type="button" title="One-click toggle: filter to molecules with ≤ 96 heavy atoms">HA &le; 96: OFF</button>
+        <a href="https://wdzwjc.github.io/pdb-cyclic-peptides/" class="btn btn-switcher-cp" title="Switch to PDB Cyclic Peptide Atlas">&#8644; PDB Cyclic Peptide Atlas</a>
+        <a href="https://second-counted-geo-patch.trycloudflare.com" class="btn btn-switcher-csd" title="Switch to private local CSD 2026 Cyclic Peptide Atlas (passcode required)">&#8644; CSD 2026 Atlas</a>
+        <button id="btn-bold-ring" class="btn btn-outline" type="button" title="Emphasize macrocycle rings (&ge;9 atoms) in 2D depictions">Bold Ring: OFF</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="stats-strip" id="stats-strip">
+    <div class="stat-card">
+      <span class="stat-label">Matching 2D Graphs</span>
+      <span class="stat-val" id="stat-matching">—</span>
+      <span class="stat-sub" id="stat-total-graphs">Loading PDB corpus...</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Small-Molecule Ligands</span>
+      <span class="stat-val accent-blue" id="stat-sm">—</span>
+      <span class="stat-sub" id="stat-sm-sub">Drugs, cofactors, fragments</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Peptides (Linear &amp; Cyclic)</span>
+      <span class="stat-val accent-green" id="stat-pep">—</span>
+      <span class="stat-sub" id="stat-pep-sub">— linear · — cyclic</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Glycans &amp; Nucleic Oligos</span>
+      <span class="stat-val accent-purple" id="stat-glynuc">—</span>
+      <span class="stat-sub" id="stat-glynuc-sub">— glycans · — oligos</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">HA &le; 96 Subset</span>
+      <span class="stat-val accent-amber" id="stat-le96">—</span>
+      <span class="stat-sub" id="stat-scanned">Scanned — PDB mmCIFs</span>
+    </div>
+  </section>
+
+  <!-- Molecule Class Tabs -->
+  <nav class="tier-bar" id="cat-bar" aria-label="Molecule classes">
+    <button class="tier-tab active" data-cat="organic_all" type="button">All Bio/Organic (No Buffers) <span class="tab-count" id="tc-organic_all">—</span></button>
+    <button class="tier-tab" data-cat="small_molecule" type="button">Small-Molecule Ligand <span class="tab-count" id="tc-small_molecule">—</span></button>
+    <button class="tier-tab" data-cat="linear_peptide" type="button">Linear Peptide <span class="tab-count" id="tc-linear_peptide">—</span></button>
+    <button class="tier-tab" data-cat="cyclic_peptide" type="button">Cyclic Peptide <span class="tab-count" id="tc-cyclic_peptide">—</span></button>
+    <button class="tier-tab" data-cat="glycan" type="button">Glycan <span class="tab-count" id="tc-glycan">—</span></button>
+    <button class="tier-tab" data-cat="nucleic_oligo" type="button">Nucleic Oligo <span class="tab-count" id="tc-nucleic_oligo">—</span></button>
+    <button class="tier-tab" data-cat="buffer_ion" type="button">Buffer &amp; Ion <span class="tab-count" id="tc-buffer_ion">—</span></button>
+    <button class="tier-tab" data-cat="all" type="button">All Including Buffers <span class="tab-count" id="tc-all">—</span></button>
+  </nav>
+
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+  <main class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <h2>Filters</h2>
+        <div class="sidebar-header-actions">
+          <button id="btn-reset" class="btn-link" type="button">Reset all</button>
+          <button id="btn-close-drawer" class="btn btn-outline btn-sm mobile-only" type="button">Done</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <label class="filter-label" for="search-input">Search</label>
+        <input id="search-input" type="search" placeholder="CCD (ATP, STI), PDB (1ATP), name, CP00001, SMILES..." autocomplete="off" />
+      </div>
+
+      <div class="filter-block">
+        <span class="filter-label">Quick Presets</span>
+        <div class="preset-chips" id="preset-chips">
+          <button class="chip active" data-preset="organic_all" type="button">All Bio/Organic</button>
+          <button class="chip chip-ha96" data-preset="ha_le96" type="button">&le;96 Heavy Atoms</button>
+          <button class="chip" data-preset="small_molecule" type="button">Small Molecules</button>
+          <button class="chip" data-preset="macrocycles" type="button">Macrocycles (&ge;12 ring)</button>
+          <button class="chip" data-preset="cyclic_peptide" type="button">Cyclic Peptides</button>
+          <button class="chip" data-preset="linear_peptide" type="button">Linear Peptides</button>
+          <button class="chip" data-preset="glycan" type="button">Glycans</button>
+          <button class="chip" data-preset="nucleic_oligo" type="button">Nucleic Oligos</button>
+          <button class="chip" data-preset="covalent" type="button">Covalent to Receptor</button>
+          <button class="chip" data-preset="buffer_ion" type="button">Buffers &amp; Ions</button>
+        </div>
+      </div>
+
+      <div class="filter-block highlight-block">
+        <div class="label-row">
+          <span class="filter-label">Heavy Atoms (HA)</span>
+          <span class="range-readout" id="ha-readout">1 – 256</span>
+        </div>
+        <div class="dual-inputs">
+          <input id="ha-min" type="number" min="1" max="256" value="1" aria-label="Minimum heavy atoms" inputmode="numeric" />
+          <span class="dash">–</span>
+          <input id="ha-max" type="number" min="1" max="256" value="256" aria-label="Maximum heavy atoms" inputmode="numeric" />
+        </div>
+        <div class="dual-slider-wrap">
+          <div class="slider-track"></div>
+          <div class="slider-fill" id="ha-slider-fill"></div>
+          <input id="ha-slider-min" type="range" min="1" max="256" value="1" aria-label="Minimum heavy atoms slider" />
+          <input id="ha-slider-max" type="range" min="1" max="256" value="256" aria-label="Maximum heavy atoms slider" />
+        </div>
+        <div class="mini-chips" id="ha-mini-chips">
+          <button class="mini-chip mini-chip-ha96" data-ha="1,96" type="button">&le;96 HA</button>
+          <button class="mini-chip" data-ha="1,30" type="button">&le;30</button>
+          <button class="mini-chip" data-ha="30,60" type="button">30–60</button>
+          <button class="mini-chip" data-ha="60,96" type="button">60–96</button>
+          <button class="mini-chip" data-ha="96,160" type="button">96–160</button>
+          <button class="mini-chip" data-ha="160,256" type="button">160–256</button>
+          <button class="mini-chip active" data-ha="1,256" type="button">All (&le;256)</button>
+        </div>
+        <div class="histogram" id="ha-histogram" title="Heavy atom distribution of matching 2D graphs (click any bar to filter)"></div>
+      </div>
+
+      <div class="filter-block" id="sidebar-cat-block">
+        <span class="filter-label">Molecule Class</span>
+        <div class="segmented segmented-3">
+          <button class="seg-btn active" data-cat="organic_all" type="button">Bio/Org</button>
+          <button class="seg-btn" data-cat="small_molecule" type="button">Ligand</button>
+          <button class="seg-btn" data-cat="linear_peptide" type="button">Lin-Pep</button>
+        </div>
+        <div class="segmented segmented-4" style="margin-top:5px;">
+          <button class="seg-btn" data-cat="cyclic_peptide" type="button">Cyc-Pep</button>
+          <button class="seg-btn" data-cat="glycan" type="button">Glycan</button>
+          <button class="seg-btn" data-cat="nucleic_oligo" type="button">Nucleic</button>
+          <button class="seg-btn" data-cat="buffer_ion" type="button">Buf/Ion</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <span class="filter-label">Max Ring Size (atoms)</span>
+        <div class="dual-inputs">
+          <input id="ring-min" type="number" min="0" max="256" placeholder="Min (e.g. 12)" inputmode="numeric" />
+          <span class="dash">–</span>
+          <input id="ring-max" type="number" min="0" max="256" placeholder="Max" inputmode="numeric" />
+        </div>
+        <div class="mini-chips" id="ring-mini-chips">
+          <button class="mini-chip" data-ring="12," type="button">&ge;12 Macrocycle</button>
+          <button class="mini-chip" data-ring="0,0" type="button">Acyclic (0)</button>
+          <button class="mini-chip" data-ring="," type="button">Any</button>
+        </div>
+      </div>
+
+      <div class="filter-block">
+        <label class="filter-label" for="receptor-select">Receptor / Binding Context</label>
+        <select id="receptor-select">
+          <option value="all">All Contexts</option>
+          <option value="P">Protein-Bound</option>
+          <option value="D">DNA-Bound</option>
+          <option value="R">RNA-Bound</option>
+          <option value="U">Unbound / Standalone</option>
+          <option value="cov">Covalent to Receptor</option>
+        </select>
+      </div>
+
+      <div class="filter-block">
+        <label class="filter-label" for="method-select">Experimental Method</label>
+        <select id="method-select">
+          <option value="all">All Methods</option>
+          <option value="X">X-Ray Diffraction</option>
+          <option value="E">Cryo-EM</option>
+          <option value="N">NMR</option>
+        </select>
+      </div>
+
+      <div class="filter-block">
+        <label class="filter-label" for="max-res-input">Best Resolution &le; (&Aring;)</label>
+        <input id="max-res-input" type="number" step="0.1" min="0.4" max="20" placeholder="e.g. 2.5" inputmode="decimal" />
+      </div>
+
+      <div class="filter-block">
+        <label class="checkbox-row">
+          <input id="cp-atlas-only-check" type="checkbox" />
+          <span>Only entries linked to PDB CP Atlas</span>
+        </label>
+      </div>
+    </aside>
+
+    <section class="content">
+      <div id="loading-banner" class="loading-banner">Loading PDB Small 256 Atlas index &amp; initializing RDKit 2D engine...</div>
+
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span id="result-summary" class="result-summary">Loading...</span>
+        </div>
+        <div class="toolbar-right">
+          <label class="inline-label" for="sort-select">Sort</label>
+          <select id="sort-select" class="compact-select">
+            <option value="ha_asc" selected>Heavy Atoms (Low &rarr; High)</option>
+            <option value="ha_desc">Heavy Atoms (High &rarr; Low)</option>
+            <option value="pdbs_desc">Most PDB Structures</option>
+            <option value="mw_asc">Molecular Weight (Low &rarr; High)</option>
+            <option value="ring_desc">Largest Ring Size</option>
+            <option value="res_asc">Best Resolution</option>
+            <option value="date_desc">Newest PDB Release</option>
+          </select>
+          <select id="pagesize-select" class="compact-select" aria-label="Cards per page">
+            <option value="24">24 / page</option>
+            <option value="48" selected>48 / page</option>
+            <option value="96">96 / page</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="pagination-bar" id="pagination-top"></div>
+
+      <div id="cards-grid" class="cards-grid"></div>
+
+      <div class="pagination-bar" id="pagination-bottom"></div>
+    </section>
+  </main>
+
+  <!-- Detail Modal (Live RCSB ModelServer 3Dmol.js + RDKit 2D + PDB Table) -->
+  <div id="detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="modal-title">S000001</h2>
+          <div id="modal-badges" class="badge-row"></div>
+        </div>
+        <button id="btn-close-modal" class="btn btn-outline btn-close" type="button" aria-label="Close modal">&times; Close</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="viewer-column">
+            <div class="viewer-controls-top">
+              <label for="pdb-select" class="ctrl-label">PDB Conformation:</label>
+              <select id="pdb-select" class="copy-select"></select>
+            </div>
+            <div class="viewer-stage-wrap">
+              <div id="viewer-3d" class="viewer-3d"></div>
+              <div id="viewer-loading" class="viewer-loading hidden">Fetching deposited 3D coordinates from RCSB ModelServer...</div>
+              <div id="viewer-overlay-note" class="viewer-overlay-note"></div>
+            </div>
+            <div class="viewer-controls-bottom">
+              <div class="btn-group" id="style-group">
+                <button class="btn btn-sm btn-outline active" data-style="stick" type="button">Stick</button>
+                <button class="btn btn-sm btn-outline" data-style="ballstick" type="button">Ball+Stick</button>
+                <button class="btn btn-sm btn-outline" data-style="sphere" type="button">Sphere</button>
+              </div>
+              <button id="btn-3d-pocket" class="btn btn-sm btn-outline" type="button" title="Load surrounding 5 Å receptor binding pocket from RCSB ModelServer">Pocket 5&Aring;: OFF</button>
+              <button id="btn-modal-bold-ring" class="btn btn-sm btn-outline" type="button">Bold Ring: OFF</button>
+              <button id="btn-3d-spin" class="btn btn-sm btn-outline" type="button">Spin</button>
+              <button id="btn-3d-reset" class="btn btn-sm btn-outline" type="button">Reset</button>
+            </div>
+            <div id="viewer-3d-meta" class="viewer-3d-meta"></div>
+          </div>
+
+          <div class="info-column">
+            <div class="modal-2d-box" id="modal-2d-box"></div>
+            <div id="modal-cp-bridge" class="pdb-bridge hidden"></div>
+            <div id="modal-meta-grid" class="meta-grid"></div>
+            <div class="smiles-box">
+              <div class="smiles-header">
+                <span>Canonical Isomeric SMILES</span>
+                <button id="btn-copy-smiles" class="btn-link" type="button">Copy SMILES</button>
+              </div>
+              <code id="modal-smiles" class="smiles-code"></code>
+            </div>
+          </div>
+        </div>
+
+        <div class="copies-section">
+          <div class="copies-header">
+            <h3 id="pdbs-heading">Representative Deposited PDB Structures</h3>
+            <span class="copies-hint">Click any row to load its live deposited 3D conformation from RCSB ModelServer</span>
+          </div>
+          <div class="table-scroll">
+            <table class="copies-table">
+              <thead>
+                <tr>
+                  <th>PDB ID</th>
+                  <th>Asym / Chain</th>
+                  <th>Method</th>
+                  <th>Resolution</th>
+                  <th>Release Date</th>
+                  <th>External Links</th>
+                </tr>
+              </thead>
+              <tbody id="pdbs-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261209-1"></script>
+</body>
+</html>

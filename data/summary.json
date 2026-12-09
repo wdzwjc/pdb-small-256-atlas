@@ -1,0 +1,84 @@
+{
+  "schema": [
+    "id",
+    "cat_idx",
+    "ha",
+    "mw",
+    "mr",
+    "nr",
+    "na",
+    "cov",
+    "bnd",
+    "ccd",
+    "n_res",
+    "name",
+    "smi",
+    "ik14",
+    "cp_id",
+    "np",
+    "res",
+    "meth",
+    "date",
+    "pdbs"
+  ],
+  "categories": [
+    "small_molecule",
+    "linear_peptide",
+    "cyclic_peptide",
+    "glycan",
+    "nucleic_oligo",
+    "buffer_ion"
+  ],
+  "pdb_files_scanned": 263763,
+  "total_instances": 589831,
+  "total_graphs": 84957,
+  "total_non_buffer_graphs": 83737,
+  "ha_le96_total": 65744,
+  "ha_le96_non_buffer": 64525,
+  "cp_atlas_linked": 2963,
+  "cat_stats": {
+    "small_molecule": {
+      "graphs": 50133,
+      "ha_le96": 49885,
+      "macrocycles": 688,
+      "covalent": 4413,
+      "pdb_occurrences": 194880
+    },
+    "linear_peptide": {
+      "graphs": 20151,
+      "ha_le96": 10067,
+      "macrocycles": 5,
+      "covalent": 871,
+      "pdb_occurrences": 32207
+    },
+    "cyclic_peptide": {
+      "graphs": 3025,
+      "ha_le96": 1227,
+      "macrocycles": 3018,
+      "covalent": 103,
+      "pdb_occurrences": 4002
+    },
+    "glycan": {
+      "graphs": 2808,
+      "ha_le96": 2506,
+      "macrocycles": 28,
+      "covalent": 670,
+      "pdb_occurrences": 46513
+    },
+    "nucleic_oligo": {
+      "graphs": 7620,
+      "ha_le96": 840,
+      "macrocycles": 63,
+      "covalent": 106,
+      "pdb_occurrences": 15165
+    },
+    "buffer_ion": {
+      "graphs": 1220,
+      "ha_le96": 1219,
+      "macrocycles": 0,
+      "covalent": 108,
+      "pdb_occurrences": 297064
+    }
+  },
+  "built_at": "2026-12-09 14:24:37"
+}
