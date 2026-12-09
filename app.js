@@ -1034,8 +1034,9 @@
   }
 
   function setHaRange(lo, hi, immediate = true) {
-    const loN = Math.max(1, Math.min(HA_LIMIT, parseInt(lo, 10) || 1));
-    const hiN = Math.max(loN, Math.min(HA_LIMIT, parseInt(hi, 10) || HA_LIMIT));
+    let loN = Math.max(1, Math.min(HA_LIMIT, parseInt(lo, 10) || 1));
+    let hiN = Math.max(1, Math.min(HA_LIMIT, hi === "" || hi === null || hi === undefined ? HA_LIMIT : (parseInt(hi, 10) || HA_LIMIT)));
+    if (loN > hiN) [loN, hiN] = [hiN, loN];
     state.haMin = loN;
     state.haMax = hiN;
     state.page = 1;
@@ -1206,20 +1207,24 @@
       sTimer = setTimeout(applyFiltersAndRender, 180);
     });
 
-    // Heavy Atoms inputs, sliders, mini-chips, histogram
+    // Heavy Atoms inputs (apply on Enter / change so typing is never interrupted), sliders, mini-chips, histogram
     let haTimer = null;
     const debounceHa = () => {
       clearTimeout(haTimer);
-      haTimer = setTimeout(applyFiltersAndRender, 140);
+      haTimer = setTimeout(applyFiltersAndRender, 120);
     };
-    $("ha-min").addEventListener("input", () => {
-      setHaRange($("ha-min").value, $("ha-max").value, false);
-      debounceHa();
-    });
-    $("ha-max").addEventListener("input", () => {
-      setHaRange($("ha-min").value, $("ha-max").value, false);
-      debounceHa();
-    });
+    const commitHaInputs = () => {
+      setHaRange($("ha-min").value.trim(), $("ha-max").value.trim(), true);
+    };
+    for (const id of ["ha-min", "ha-max"]) {
+      $(id).addEventListener("change", commitHaInputs);
+      $(id).addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          commitHaInputs();
+        }
+      });
+    }
     $("ha-slider-min").addEventListener("input", () => {
       let lo = Number($("ha-slider-min").value) || 1;
       const hi = Number($("ha-slider-max").value) || HA_LIMIT;
@@ -1246,19 +1251,24 @@
       setHaRange(bar.dataset.lo, bar.dataset.hi, true);
     });
 
-    // Ring filters
-    let rTimer = null;
+    // Ring filters (apply on Enter / change)
     const syncRing = () => {
       const r1 = $("ring-min").value.trim();
       const r2 = $("ring-max").value.trim();
       state.ringMin = r1 === "" ? null : Number(r1);
       state.ringMax = r2 === "" ? null : Number(r2);
       state.page = 1;
-      clearTimeout(rTimer);
-      rTimer = setTimeout(applyFiltersAndRender, 160);
+      applyFiltersAndRender();
     };
-    $("ring-min").addEventListener("input", syncRing);
-    $("ring-max").addEventListener("input", syncRing);
+    for (const id of ["ring-min", "ring-max"]) {
+      $(id).addEventListener("change", syncRing);
+      $(id).addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          syncRing();
+        }
+      });
+    }
     $("ring-mini-chips").addEventListener("click", (ev) => {
       const b = ev.target.closest(".mini-chip[data-ring]");
       if (!b) return;
@@ -1281,11 +1291,18 @@
       state.page = 1;
       applyFiltersAndRender();
     });
-    $("max-res-input").addEventListener("input", (ev) => {
-      const v = ev.target.value.trim();
+    const commitMaxRes = () => {
+      const v = $("max-res-input").value.trim();
       state.maxRes = v === "" ? null : Number(v);
       state.page = 1;
       applyFiltersAndRender();
+    };
+    $("max-res-input").addEventListener("change", commitMaxRes);
+    $("max-res-input").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commitMaxRes();
+      }
     });
     $("cp-atlas-only-check").addEventListener("change", (ev) => {
       state.cpOnly = ev.target.checked;
