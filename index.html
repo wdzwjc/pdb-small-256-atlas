@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>PDB Small 256 Atlas — All PDB Molecules &le;256 Heavy Atoms</title>
-  <link rel="stylesheet" href="styles.css?v=20261209-1" />
+  <link rel="stylesheet" href="styles.css?v=20261209-2" />
   <script src="vendor/3Dmol-min.js"></script>
   <script src="vendor/RDKit_minimal.js"></script>
 </head>
@@ -259,6 +259,13 @@
               <label for="pdb-select" class="ctrl-label">PDB Conformation:</label>
               <select id="pdb-select" class="copy-select"></select>
             </div>
+            <div id="nmr-model-bar" class="nmr-model-bar hidden">
+              <span class="ctrl-label">NMR Model:</span>
+              <button id="btn-model-prev" class="btn btn-sm btn-outline" type="button" title="Previous NMR model">&lsaquo;</button>
+              <select id="model-select" class="compact-select model-select" aria-label="Select NMR model"></select>
+              <button id="btn-model-next" class="btn btn-sm btn-outline" type="button" title="Next NMR model">&rsaquo;</button>
+              <span id="nmr-model-hint" class="nmr-model-hint">Displaying 1 model at a time</span>
+            </div>
             <div class="viewer-stage-wrap">
               <div id="viewer-3d" class="viewer-3d"></div>
               <div id="viewer-loading" class="viewer-loading hidden">Fetching deposited 3D coordinates from RCSB ModelServer...</div>
@@ -319,6 +326,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209-4"></script>
+  <script src="app.js?v=20261209-5"></script>
 </body>
 </html>

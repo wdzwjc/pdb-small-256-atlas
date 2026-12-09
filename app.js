@@ -57,6 +57,8 @@
     showPocket: false,
     show3dH: false,
     showAllAltlocs: false,
+    selectedModel: null,
+    availableModels: [],
     spin3d: false,
     lastCifData: null,
   };
@@ -733,6 +735,8 @@
       if (!resp.ok) throw new Error(`RCSB HTTP ${resp.status}`);
       const cifText = await resp.text();
       if (!cifText || !cifText.includes("_atom_site.")) throw new Error("Empty mmCIF response");
+      state.selectedModel = null;
+      state.availableModels = [];
       state.lastCifData = { cifText, format: "cif", inst };
       render3DViewer(cifText, "cif", inst);
     } catch (err) {
@@ -775,13 +779,15 @@
    * restrict to Model 1, and optionally strip or keep hydrogen atoms (H/D/T) cleanly
    * before passing live RCSB ModelServer mmCIF into 3Dmol.js!
    */
-  function cleanMmCifForViewer(cifText, { showH = false, showAllAltlocs = false } = {}) {
+  function cleanMmCifForViewer(cifText, { showH = false, showAllAltlocs = false, targetModel = null } = {}) {
     const lines = cifText.split(/\r?\n/);
     const out = [];
     let i = 0;
     let hasAltlocs = false;
     let nHydrogensTotal = 0;
     let chosenAlts = new Set();
+    let modelNums = [];
+    let activeModel = null;
 
     while (i < lines.length) {
       const trimmed = lines[i].trim();
@@ -813,15 +819,26 @@
           i++;
         }
 
-        // 1. Keep ONLY Model 1
-        let firstModel = null;
+        // 1. Discover ALL distinct models in this mmCIF and keep ONLY the selected single model
+        const seenModels = new Set();
+        const orderedModels = [];
+        if (iModel >= 0) {
+          for (const r of atomRows) {
+            const mv = r.toks[iModel];
+            if (mv && !seenModels.has(mv)) {
+              seenModels.add(mv);
+              orderedModels.push(mv);
+            }
+          }
+        }
+        modelNums = orderedModels;
+        activeModel = (targetModel && seenModels.has(String(targetModel)))
+          ? String(targetModel)
+          : (orderedModels.length ? orderedModels[0] : null);
+
         const m1Rows = [];
         for (const r of atomRows) {
-          if (iModel >= 0) {
-            const mv = r.toks[iModel];
-            if (firstModel === null) firstModel = mv;
-            else if (mv !== firstModel) continue;
-          }
+          if (iModel >= 0 && activeModel !== null && r.toks[iModel] !== activeModel) continue;
           m1Rows.push(r);
         }
 
@@ -885,7 +902,39 @@
       hasAltlocs,
       chosenAlts: [...chosenAlts].sort(),
       nHydrogensTotal,
+      modelNums,
+      activeModel,
     };
+  }
+
+  function syncNmrModelBar(modelNums, activeModel) {
+    state.availableModels = modelNums || [];
+    state.selectedModel = activeModel;
+    const bar = $("nmr-model-bar");
+    if (!bar) return;
+    if (!modelNums || modelNums.length <= 1) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const sel = $("model-select");
+    const needRebuild = sel.options.length !== modelNums.length || sel.dataset.sig !== modelNums.join(",");
+    if (needRebuild) {
+      sel.innerHTML = "";
+      sel.dataset.sig = modelNums.join(",");
+      for (let idx = 0; idx < modelNums.length; idx++) {
+        const mn = modelNums[idx];
+        const opt = document.createElement("option");
+        opt.value = mn;
+        opt.textContent = `Model ${mn} / ${modelNums.length}`;
+        sel.appendChild(opt);
+      }
+    }
+    sel.value = String(activeModel);
+    const curPos = modelNums.indexOf(String(activeModel));
+    $("btn-model-prev").disabled = curPos <= 0;
+    $("btn-model-next").disabled = curPos >= modelNums.length - 1;
+    $("nmr-model-hint").textContent = `${modelNums.length} models · showing Model ${activeModel} only`;
   }
 
   function render3DViewer(dataText, format, inst) {
@@ -902,14 +951,16 @@
 
     const [pdb, asym, auth, seq, res, meth] = inst;
     let modelText = dataText;
-    let cifInfo = { hasAltlocs: false, chosenAlts: [], nHydrogensTotal: 0 };
+    let cifInfo = { hasAltlocs: false, chosenAlts: [], nHydrogensTotal: 0, modelNums: [], activeModel: null };
     if (format === "cif") {
       cifInfo = cleanMmCifForViewer(dataText, {
         showH: state.show3dH,
         showAllAltlocs: state.showAllAltlocs,
+        targetModel: state.selectedModel,
       });
       modelText = cifInfo.cif;
     }
+    syncNmrModelBar(cifInfo.modelNums, cifInfo.activeModel);
 
     const altBtn = $("btn-3d-altloc");
     if (altBtn) {
@@ -957,16 +1008,19 @@
     v.spin(state.spin3d ? "y" : false);
     $("viewer-loading").classList.add("hidden");
 
+    const modelNote = cifInfo.modelNums && cifInfo.modelNums.length > 1
+      ? ` · Model ${cifInfo.activeModel}/${cifInfo.modelNums.length}`
+      : "";
     const altNote = cifInfo.hasAltlocs
       ? (state.showAllAltlocs ? " · Showing ALL altlocs" : ` · Deduplicated to highest-occ altloc (${cifInfo.chosenAlts.join("/") || "A"})`)
       : "";
     const hNote = cifInfo.nHydrogensTotal > 0
       ? (state.show3dH ? ` · ${cifInfo.nHydrogensTotal} H shown` : ` · ${cifInfo.nHydrogensTotal} H hidden`)
       : " · No deposited H";
-    $("viewer-overlay-note").textContent = `${pdb} · asym ${asym} (chain ${auth}) · ${state.activeItem.ha} HA`;
+    $("viewer-overlay-note").textContent = `${pdb} · asym ${asym} (chain ${auth})${modelNote} · ${state.activeItem.ha} HA`;
     $("viewer-3d-meta").textContent =
       `Live RCSB ModelServer 3D · ${pdb} (${METH_LABEL[meth] || meth}${res != null ? ", " + res + " Å" : ""}) · ` +
-      (state.showPocket ? "5 Å binding pocket" : "Isolated molecule") + altNote + hNote;
+      (state.showPocket ? "5 Å binding pocket" : "Isolated molecule") + modelNote + altNote + hNote;
   }
 
   function closeDetailModal() {
@@ -1256,6 +1310,19 @@
       if (ev.key === "Escape" && !$("detail-modal").classList.contains("hidden")) closeDetailModal();
     });
     $("pdb-select").addEventListener("change", (ev) => loadRcsb3D(Number(ev.target.value) || 0));
+    const switchModel = (mn) => {
+      state.selectedModel = String(mn);
+      if (state.lastCifData) render3DViewer(state.lastCifData.cifText, state.lastCifData.format, state.lastCifData.inst);
+    };
+    $("model-select").addEventListener("change", (ev) => switchModel(ev.target.value));
+    $("btn-model-prev").addEventListener("click", () => {
+      const idx = state.availableModels.indexOf(String(state.selectedModel));
+      if (idx > 0) switchModel(state.availableModels[idx - 1]);
+    });
+    $("btn-model-next").addEventListener("click", () => {
+      const idx = state.availableModels.indexOf(String(state.selectedModel));
+      if (idx >= 0 && idx < state.availableModels.length - 1) switchModel(state.availableModels[idx + 1]);
+    });
     $("style-group").addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-style]");
       if (!b) return;
