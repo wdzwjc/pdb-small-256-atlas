@@ -47,6 +47,7 @@
     page: 1,
     pageSize: 48,
     boldRing: false,
+    show2dH: false, // false = standard skeletal (heteroatom H only); true = explicit all-atom H
     filtered: [],
     // Modal / 3D state
     activeItem: null,
@@ -54,6 +55,8 @@
     viewer3d: null,
     style3d: "stick",
     showPocket: false,
+    show3dH: false,
+    showAllAltlocs: false,
     spin3d: false,
     lastCifData: null,
   };
@@ -183,7 +186,8 @@
   }
 
   function render2DSvg(item, w = 360, h = 260) {
-    const key = `${item.id}:${w}x${h}`;
+    const hTag = state.show2dH ? "allH" : "autoH";
+    const key = `${item.id}:${w}x${h}:${hTag}`;
     if (svgCache.has(key)) return svgCache.get(key);
 
     if (item.ha <= 1 || !item.smi) {
@@ -194,11 +198,25 @@
     if (!RDKit) return "";
 
     let mol = null;
+    let sanitized = true;
     try {
       mol = RDKit.get_mol(item.smi);
       if (!mol || !mol.is_valid()) {
         if (mol) mol.delete();
+        // Fallback for organometallics / unusual valences: parse without strict organic sanitization!
+        mol = RDKit.get_mol(item.smi, JSON.stringify({ sanitize: false }));
+        sanitized = false;
+      }
+      if (!mol || !mol.is_valid()) {
+        if (mol) mol.delete();
         return "";
+      }
+      if (state.show2dH && sanitized && typeof mol.add_hs_in_place === "function") {
+        try {
+          mol.add_hs_in_place();
+        } catch {
+          // Keep heavy-atom mol if add_hs fails on unusual valence
+        }
       }
       const drawOpts = {
         width: w,
@@ -563,7 +581,8 @@
       `;
 
       const svgBox = card.querySelector(".card-svg");
-      const cached = svgCache.get(`${it.id}:360x260`);
+      const hTag = state.show2dH ? "allH" : "autoH";
+      const cached = svgCache.get(`${it.id}:360x260:${hTag}`);
       if (cached) {
         svgBox.innerHTML = cached;
       } else {
@@ -741,6 +760,134 @@
     }
   }
 
+  function tokenizeCifLine(line) {
+    const out = [];
+    const re = /'([^']*)'|"([^"]*)"|(\S+)/g;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      out.push(m[1] ?? m[2] ?? m[3]);
+    }
+    return out;
+  }
+
+  /**
+   * Deduplicate alternate conformers (label_alt_id -> highest-occupancy single conformer),
+   * restrict to Model 1, and optionally strip or keep hydrogen atoms (H/D/T) cleanly
+   * before passing live RCSB ModelServer mmCIF into 3Dmol.js!
+   */
+  function cleanMmCifForViewer(cifText, { showH = false, showAllAltlocs = false } = {}) {
+    const lines = cifText.split(/\r?\n/);
+    const out = [];
+    let i = 0;
+    let hasAltlocs = false;
+    let nHydrogensTotal = 0;
+    let chosenAlts = new Set();
+
+    while (i < lines.length) {
+      const trimmed = lines[i].trim();
+      if (trimmed === "loop_" && i + 1 < lines.length && lines[i + 1].trim().startsWith("_atom_site.")) {
+        out.push(lines[i]);
+        i++;
+        const cols = [];
+        while (i < lines.length && lines[i].trim().startsWith("_atom_site.")) {
+          cols.push(lines[i].trim());
+          out.push(lines[i]);
+          i++;
+        }
+        const colIdx = (name) => cols.indexOf(`_atom_site.${name}`);
+        const iElem = colIdx("type_symbol");
+        const iAtom = colIdx("label_atom_id");
+        const iAlt = colIdx("label_alt_id");
+        const iAsym = colIdx("label_asym_id");
+        const iLseq = colIdx("label_seq_id");
+        const iAseq = colIdx("auth_seq_id");
+        const iIns = colIdx("pdbx_PDB_ins_code");
+        const iOcc = colIdx("occupancy");
+        const iModel = colIdx("pdbx_PDB_model_num");
+
+        const atomRows = [];
+        while (i < lines.length) {
+          const lt = lines[i].trim();
+          if (!lt || lt === "#" || lt === "loop_" || lt.startsWith("_") || lt.startsWith("data_")) break;
+          atomRows.push({ raw: lines[i], toks: tokenizeCifLine(lt) });
+          i++;
+        }
+
+        // 1. Keep ONLY Model 1
+        let firstModel = null;
+        const m1Rows = [];
+        for (const r of atomRows) {
+          if (iModel >= 0) {
+            const mv = r.toks[iModel];
+            if (firstModel === null) firstModel = mv;
+            else if (mv !== firstModel) continue;
+          }
+          m1Rows.push(r);
+        }
+
+        // 2. Track whether multiple altlocs exist & pick highest-occupancy altloc per atom key
+        const bestByKey = new Map();
+        const keptRows = [];
+        for (const r of m1Rows) {
+          const toks = r.toks;
+          const el = iElem >= 0 ? (toks[iElem] || "").toUpperCase() : "";
+          const isH = el === "H" || el === "D" || el === "T";
+          if (isH) nHydrogensTotal++;
+          if (isH && !showH) continue;
+
+          const altRaw = iAlt >= 0 ? toks[iAlt] : ".";
+          const alt = altRaw === "." || altRaw === "?" ? "" : altRaw;
+          if (alt) hasAltlocs = true;
+
+          if (showAllAltlocs) {
+            keptRows.push(r.raw);
+            continue;
+          }
+
+          const occ = iOcc >= 0 ? (parseFloat(toks[iOcc]) || 1.0) : 1.0;
+          const key = [
+            iAsym >= 0 ? toks[iAsym] : "",
+            iLseq >= 0 ? toks[iLseq] : "",
+            iAseq >= 0 ? toks[iAseq] : "",
+            iIns >= 0 ? toks[iIns] : "",
+            iAtom >= 0 ? toks[iAtom] : "",
+          ].join("|");
+
+          const prev = bestByKey.get(key);
+          if (!prev) {
+            bestByKey.set(key, { raw: r.raw, occ, alt });
+          } else {
+            const better =
+              (alt === "" && prev.alt !== "") ||
+              (alt !== "" && prev.alt !== "" && (occ > prev.occ + 1e-4 || (Math.abs(occ - prev.occ) <= 1e-4 && alt < prev.alt)));
+            if (better) {
+              bestByKey.set(key, { raw: r.raw, occ, alt });
+            }
+          }
+        }
+
+        if (showAllAltlocs) {
+          for (const raw of keptRows) out.push(raw);
+        } else {
+          for (const v of bestByKey.values()) {
+            if (v.alt) chosenAlts.add(v.alt);
+            out.push(v.raw);
+          }
+        }
+        continue;
+      }
+      out.push(lines[i]);
+      i++;
+    }
+
+    return {
+      cif: out.join("\n"),
+      hasAltlocs,
+      chosenAlts: [...chosenAlts].sort(),
+      nHydrogensTotal,
+    };
+  }
+
   function render3DViewer(dataText, format, inst) {
     const el = $("viewer-3d");
     if (!window.$3Dmol) {
@@ -754,7 +901,26 @@
     v.clear();
 
     const [pdb, asym, auth, seq, res, meth] = inst;
-    const m = v.addModel(dataText, format);
+    let modelText = dataText;
+    let cifInfo = { hasAltlocs: false, chosenAlts: [], nHydrogensTotal: 0 };
+    if (format === "cif") {
+      cifInfo = cleanMmCifForViewer(dataText, {
+        showH: state.show3dH,
+        showAllAltlocs: state.showAllAltlocs,
+      });
+      modelText = cifInfo.cif;
+    }
+
+    const altBtn = $("btn-3d-altloc");
+    if (altBtn) {
+      altBtn.classList.toggle("hidden", !cifInfo.hasAltlocs);
+      altBtn.classList.toggle("active", state.showAllAltlocs);
+      altBtn.textContent = state.showAllAltlocs
+        ? "Altloc: All"
+        : `Altloc: Best${cifInfo.chosenAlts.length ? " (" + cifInfo.chosenAlts.join("/") + ")" : ""}`;
+    }
+
+    const m = v.addModel(modelText, format);
 
     const ligandStyle =
       state.style3d === "stick"
@@ -770,12 +936,18 @@
       m.setStyle({ hetflag: true, chain: auth }, ligandStyle);
       // Highlight metals/ions in pocket
       m.setStyle({ elem: ["MG", "ZN", "CA", "FE", "MN", "CU", "NA", "K", "NI", "CO"] }, { sphere: { scale: 0.48, color: "#fb923c" } });
+      if (!state.show3dH) {
+        m.setStyle({ elem: "H" }, { hidden: true });
+      }
       v.zoomTo({ chain: auth });
     } else {
       if (state.activeItem && state.activeItem.ha === 1) {
         m.setStyle({}, { sphere: { scale: 0.8, colorscheme: "Jmol" } });
       } else {
         m.setStyle({}, ligandStyle);
+      }
+      if (!state.show3dH) {
+        m.setStyle({ elem: "H" }, { hidden: true });
       }
       v.zoomTo();
     }
@@ -785,10 +957,16 @@
     v.spin(state.spin3d ? "y" : false);
     $("viewer-loading").classList.add("hidden");
 
+    const altNote = cifInfo.hasAltlocs
+      ? (state.showAllAltlocs ? " · Showing ALL altlocs" : ` · Deduplicated to highest-occ altloc (${cifInfo.chosenAlts.join("/") || "A"})`)
+      : "";
+    const hNote = cifInfo.nHydrogensTotal > 0
+      ? (state.show3dH ? ` · ${cifInfo.nHydrogensTotal} H shown` : ` · ${cifInfo.nHydrogensTotal} H hidden`)
+      : " · No deposited H";
     $("viewer-overlay-note").textContent = `${pdb} · asym ${asym} (chain ${auth}) · ${state.activeItem.ha} HA`;
     $("viewer-3d-meta").textContent =
       `Live RCSB ModelServer 3D · ${pdb} (${METH_LABEL[meth] || meth}${res != null ? ", " + res + " Å" : ""}) · ` +
-      (state.showPocket ? "Showing 5 Å surrounding binding pocket" : "Showing isolated molecule (toggle Pocket 5 Å to view receptor contacts)");
+      (state.showPocket ? "5 Å binding pocket" : "Isolated molecule") + altNote + hNote;
   }
 
   function closeDetailModal() {
@@ -923,6 +1101,20 @@
     };
     $("btn-bold-ring").addEventListener("click", () => setBoldRing(!state.boldRing));
     $("btn-modal-bold-ring").addEventListener("click", () => setBoldRing(!state.boldRing));
+
+    // 2D Hydrogen Display Toggle (Auto skeletal vs All explicit H)
+    $("btn-2d-h").addEventListener("click", () => {
+      state.show2dH = !state.show2dH;
+      $("btn-2d-h").classList.toggle("active", state.show2dH);
+      $("btn-2d-h").textContent = `2D H: ${state.show2dH ? "All" : "Auto"}`;
+      // Re-render current page cards & modal 2D cleanly
+      const start = (state.page - 1) * state.pageSize;
+      renderCards(state.filtered.slice(start, start + state.pageSize));
+      if (state.activeItem && !$("detail-modal").classList.contains("hidden")) {
+        const svg = render2DSvg(state.activeItem, 360, 260);
+        $("modal-2d-box").innerHTML = svg || `<span class="svg-placeholder">2D unavailable</span>`;
+      }
+    });
 
     // Drawer
     $("btn-mobile-filters").addEventListener("click", openDrawer);
@@ -1076,6 +1268,16 @@
       $("btn-3d-pocket").classList.toggle("active", state.showPocket);
       $("btn-3d-pocket").textContent = `Pocket 5Å: ${state.showPocket ? "ON" : "OFF"}`;
       loadRcsb3D(Number($("pdb-select").value) || 0);
+    });
+    $("btn-3d-h").addEventListener("click", () => {
+      state.show3dH = !state.show3dH;
+      $("btn-3d-h").classList.toggle("active", state.show3dH);
+      $("btn-3d-h").textContent = `3D H: ${state.show3dH ? "ON" : "OFF"}`;
+      if (state.lastCifData) render3DViewer(state.lastCifData.cifText, state.lastCifData.format, state.lastCifData.inst);
+    });
+    $("btn-3d-altloc").addEventListener("click", () => {
+      state.showAllAltlocs = !state.showAllAltlocs;
+      if (state.lastCifData) render3DViewer(state.lastCifData.cifText, state.lastCifData.format, state.lastCifData.inst);
     });
     $("btn-3d-spin").addEventListener("click", () => {
       state.spin3d = !state.spin3d;

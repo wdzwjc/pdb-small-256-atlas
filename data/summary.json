@@ -30,55 +30,55 @@
     "buffer_ion"
   ],
   "pdb_files_scanned": 263763,
-  "total_instances": 589831,
-  "total_graphs": 84957,
-  "total_non_buffer_graphs": 83737,
-  "ha_le96_total": 65744,
-  "ha_le96_non_buffer": 64525,
-  "cp_atlas_linked": 2963,
+  "total_instances": 593319,
+  "total_graphs": 85917,
+  "total_non_buffer_graphs": 84696,
+  "ha_le96_total": 66692,
+  "ha_le96_non_buffer": 65472,
+  "cp_atlas_linked": 2960,
   "cat_stats": {
     "small_molecule": {
-      "graphs": 50133,
-      "ha_le96": 49885,
-      "macrocycles": 688,
-      "covalent": 4413,
-      "pdb_occurrences": 194880
+      "graphs": 51050,
+      "ha_le96": 50803,
+      "macrocycles": 694,
+      "covalent": 4427,
+      "pdb_occurrences": 197092
     },
     "linear_peptide": {
-      "graphs": 20151,
-      "ha_le96": 10067,
-      "macrocycles": 5,
-      "covalent": 871,
-      "pdb_occurrences": 32207
+      "graphs": 20190,
+      "ha_le96": 10094,
+      "macrocycles": 4,
+      "covalent": 872,
+      "pdb_occurrences": 32271
     },
     "cyclic_peptide": {
-      "graphs": 3025,
-      "ha_le96": 1227,
-      "macrocycles": 3018,
-      "covalent": 103,
-      "pdb_occurrences": 4002
+      "graphs": 3003,
+      "ha_le96": 1218,
+      "macrocycles": 2994,
+      "covalent": 102,
+      "pdb_occurrences": 3981
     },
     "glycan": {
-      "graphs": 2808,
-      "ha_le96": 2506,
-      "macrocycles": 28,
-      "covalent": 670,
-      "pdb_occurrences": 46513
+      "graphs": 2822,
+      "ha_le96": 2520,
+      "macrocycles": 20,
+      "covalent": 673,
+      "pdb_occurrences": 46552
     },
     "nucleic_oligo": {
-      "graphs": 7620,
-      "ha_le96": 840,
-      "macrocycles": 63,
+      "graphs": 7631,
+      "ha_le96": 837,
+      "macrocycles": 55,
       "covalent": 106,
-      "pdb_occurrences": 15165
+      "pdb_occurrences": 15223
     },
     "buffer_ion": {
-      "graphs": 1220,
-      "ha_le96": 1219,
+      "graphs": 1221,
+      "ha_le96": 1220,
       "macrocycles": 0,
-      "covalent": 108,
-      "pdb_occurrences": 297064
+      "covalent": 113,
+      "pdb_occurrences": 298200
     }
   },
-  "built_at": "2026-12-09 14:24:37"
+  "built_at": "2026-12-09 16:02:11"
 }

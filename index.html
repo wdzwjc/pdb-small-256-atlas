@@ -35,6 +35,7 @@
         <button id="btn-ha-le96" class="btn btn-ha96" type="button" title="One-click toggle: filter to molecules with ≤ 96 heavy atoms">HA &le; 96: OFF</button>
         <a href="https://wdzwjc.github.io/pdb-cyclic-peptides/" class="btn btn-switcher-cp" title="Switch to PDB Cyclic Peptide Atlas">&#8644; PDB Cyclic Peptide Atlas</a>
         <a href="https://second-counted-geo-patch.trycloudflare.com" class="btn btn-switcher-csd" title="Switch to private local CSD 2026 Cyclic Peptide Atlas (passcode required)">&#8644; CSD 2026 Atlas</a>
+        <button id="btn-2d-h" class="btn btn-outline" type="button" title="Toggle explicit hydrogens on all atoms in 2D depictions (OFF = standard skeletal; ON = all explicit H)">2D H: Auto</button>
         <button id="btn-bold-ring" class="btn btn-outline" type="button" title="Emphasize macrocycle rings (&ge;9 atoms) in 2D depictions">Bold Ring: OFF</button>
       </div>
     </div>
@@ -270,6 +271,8 @@
                 <button class="btn btn-sm btn-outline" data-style="sphere" type="button">Sphere</button>
               </div>
               <button id="btn-3d-pocket" class="btn btn-sm btn-outline" type="button" title="Load surrounding 5 Å receptor binding pocket from RCSB ModelServer">Pocket 5&Aring;: OFF</button>
+              <button id="btn-3d-h" class="btn btn-sm btn-outline" type="button" title="Show or hide deposited hydrogen atoms in 3D viewer">3D H: OFF</button>
+              <button id="btn-3d-altloc" class="btn btn-sm btn-outline hidden" type="button" title="Toggle between single highest-occupancy conformer and all deposited altlocs">Altloc: Best</button>
               <button id="btn-modal-bold-ring" class="btn btn-sm btn-outline" type="button">Bold Ring: OFF</button>
               <button id="btn-3d-spin" class="btn btn-sm btn-outline" type="button">Spin</button>
               <button id="btn-3d-reset" class="btn btn-sm btn-outline" type="button">Reset</button>
@@ -316,6 +319,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261209-3"></script>
+  <script src="app.js?v=20261209-4"></script>
 </body>
 </html>
