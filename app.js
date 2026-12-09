@@ -119,11 +119,26 @@
     };
   }
 
+  async function fetchJsonWithRetry(url, retries = 3) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < retries; attempt++) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (err) {
+        lastErr = err;
+        if (attempt < retries - 1) {
+          await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastErr || new Error(`Failed loading ${url}`);
+  }
+
   async function ensureCategoryLoaded(cat) {
     if (catCache.has(cat)) return catCache.get(cat);
-    const res = await fetch(`data/cat_${cat}.json`);
-    if (!res.ok) throw new Error(`Failed loading data/cat_${cat}.json (${res.status})`);
-    const raw = await res.json();
+    const raw = await fetchJsonWithRetry(`data/cat_${cat}.json`, 3);
     const decoded = raw.map(decodeRow);
     catCache.set(cat, decoded);
     return decoded;
@@ -139,7 +154,10 @@
     if (missing.length) {
       $("loading-banner").textContent = `Loading ${missing.map((c) => c.replace(/_/g, " ")).join(", ")} index...`;
       $("loading-banner").classList.remove("hidden");
-      await Promise.all(missing.map(ensureCategoryLoaded));
+      // Fetch politely (2 concurrent) to avoid GitHub Pages HTTP/2 stream saturation on cold loads
+      for (let i = 0; i < missing.length; i += 2) {
+        await Promise.all(missing.slice(i, i + 2).map(ensureCategoryLoaded));
+      }
       $("loading-banner").classList.add("hidden");
     }
 
@@ -682,7 +700,7 @@
     $("viewer-loading").textContent = `Fetching ${pdb} (asym ${asym}) 3D coordinates from RCSB ModelServer...`;
     $("viewer-loading").classList.remove("hidden");
 
-    const endpoint = state.showPocket ? "surroundings" : "atoms";
+    const endpoint = state.showPocket ? "residueSurroundings" : "atoms";
     const qs = new URLSearchParams({
       label_asym_id: asym,
       encoding: "cif",
@@ -1084,9 +1102,7 @@
     // Kick off RDKit WASM loading in parallel with summary.json!
     initRDKitEngine();
     try {
-      const res = await fetch("data/summary.json");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      state.summary = await res.json();
+      state.summary = await fetchJsonWithRetry("data/summary.json", 3);
       renderSummaryStats();
 
       // Support URL params like ?ha_max=96&cat=small_molecule&q=ATP
